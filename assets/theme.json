@@ -1,0 +1,17 @@
+{
+  "name": "DeepScope Midnight Signal",
+  "colors": {
+    "background": "#08111F",
+    "panel": "#101D2E",
+    "panel_alt": "#14243A",
+    "border": "#243B55",
+    "text": "#E8F0FA",
+    "muted": "#91A4BA",
+    "accent_mint": "#2DE2C5",
+    "signal_blue": "#56A9FF",
+    "warning": "#F4B860",
+    "error": "#FF6B78"
+  },
+  "icon": { "canvas": "512x512", "safe_area_percent": 78, "style": "minimal radar / network rings" },
+  "typography": { "primary": "Roboto", "arabic_shaping": "arabic-reshaper + python-bidi" }
+}
