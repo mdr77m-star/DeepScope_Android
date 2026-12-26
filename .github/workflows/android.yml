@@ -16,11 +16,11 @@ jobs:
   build-apk:
     name: Build debug APK (API 36)
     runs-on: ubuntu-26.04
-    timeout-minutes: 120
+    timeout-minutes: 180
 
     steps:
       - name: Checkout source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Java 17
         uses: actions/setup-java@v6
@@ -28,9 +28,42 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Python 3.14
+      - name: Set up Python 3.11
         uses: actions/setup-python@v7
         with:
-          python-version: '3.14'
-          # pip cache is intentionally disabled: this project has no
-          # requirements.txt or pyproject.toml at the repository root.
+          python-version: '3.11'
+
+      - name: Install Android build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            git zip unzip \
+            autoconf automake libtool libtool-bin libltdl-dev \
+            pkg-config cmake \
+            libffi-dev libssl-dev zlib1g-dev \
+            libncurses-dev
+
+      - name: Install Buildozer and Cython
+        run: |
+          python -m pip install --upgrade pip setuptools wheel
+          python -m pip install "Cython==0.29.36" buildozer
+
+      - name: Build debug APK (API 36)
+        env:
+          BUILDOZER_WARN_ON_ROOT: '0'
+        run: |
+          buildozer -v android debug
+          mkdir -p build-output
+          find bin -type f -name '*.apk' -print -exec cp {} build-output/ \;
+          APK_COUNT="$(find build-output -maxdepth 1 -type f -name '*.apk' | wc -l)"
+          echo "Found APK files: $APK_COUNT"
+          test "$APK_COUNT" -gt 0
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: DeepScope-Android-debug-APK
+          path: build-output/*.apk
+          if-no-files-found: error
+          retention-days: 30
