@@ -18,10 +18,13 @@ presplash.color = #08111F
 android.permissions = INTERNET
 p4a.branch = develop
 android.api = 36
-android.ndk = 29
+android.ndk = 28c
 android.minapi = 24
 android.archs = arm64-v8a, armeabi-v7a
 android.accept_sdk_license = True
+# The workflow preinstalls stable API-36 SDK packages. Do not let Buildozer
+# attempt to install the latest prerelease Build Tools package automatically.
+android.skip_update = True
 android.allow_backup = False
 android.enable_androidx = True
 
