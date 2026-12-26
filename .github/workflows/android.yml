@@ -37,12 +37,84 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential \
-            git zip unzip \
+            build-essential git zip unzip \
             autoconf automake libtool libtool-bin libltdl-dev \
-            pkg-config cmake \
-            libffi-dev libssl-dev zlib1g-dev \
+            pkg-config cmake libffi-dev libssl-dev zlib1g-dev \
             libncurses-dev
+
+      - name: Prepare Android SDK 36 and NDK 28c
+        shell: bash
+        run: |
+          set -euxo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          NDK_VERSION="28.2.13676358"
+          NDK_ROOT="$SDK_ROOT/ndk/$NDK_VERSION"
+
+          SDKMANAGER=""
+          if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          else
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print | sort -V | tail -n 1)"
+          fi
+          test -n "$SDKMANAGER"
+          test -x "$SDKMANAGER"
+
+          export ANDROID_HOME="$SDK_ROOT"
+          export ANDROID_SDK_ROOT="$SDK_ROOT"
+
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install \
+            "platform-tools" \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "ndk;$NDK_VERSION"
+
+          # Buildozer expects the legacy tools/bin/sdkmanager path.
+          mkdir -p "$SDK_ROOT/tools/bin"
+          cat > "$SDK_ROOT/tools/bin/sdkmanager" <<EOF
+          #!/usr/bin/env bash
+          exec "$SDKMANAGER" --sdk_root="$SDK_ROOT" "\$@"
+          EOF
+          chmod +x "$SDK_ROOT/tools/bin/sdkmanager"
+
+          test -x "$SDK_ROOT/build-tools/36.0.0/aidl"
+          test -d "$SDK_ROOT/platforms/android-36"
+          test -x "$NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
+
+          # Point Buildozer at the runner SDK that now contains all required tools.
+          python - "$SDK_ROOT" "$NDK_ROOT" <<'PY'
+          from pathlib import Path
+          import sys
+
+          spec = Path("buildozer.spec")
+          text = spec.read_text(encoding="utf-8")
+          marker = "\n[buildozer]"
+          if marker not in text:
+              raise SystemExit("Could not find [buildozer] section in buildozer.spec")
+
+          app_settings = (
+              f"\nandroid.sdk_path = {sys.argv[1]}"
+              f"\nandroid.ndk_path = {sys.argv[2]}\n"
+          )
+          if "android.sdk_path =" not in text:
+              text = text.replace(marker, app_settings + marker, 1)
+          else:
+              import re
+              text = re.sub(r"(?m)^android\\.sdk_path\\s*=.*$",
+                            f"android.sdk_path = {sys.argv[1]}", text)
+              text = re.sub(r"(?m)^android\\.ndk_path\\s*=.*$",
+                            f"android.ndk_path = {sys.argv[2]}", text)
+          spec.write_text(text, encoding="utf-8")
+          print("Configured SDK:", sys.argv[1])
+          print("Configured NDK:", sys.argv[2])
+          PY
+
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROIDSDK=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROIDNDK=$NDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROIDAPI=36" >> "$GITHUB_ENV"
+          echo "ANDROIDMINAPI=24" >> "$GITHUB_ENV"
 
       - name: Install Buildozer and Cython
         run: |
@@ -53,6 +125,7 @@ jobs:
         env:
           BUILDOZER_WARN_ON_ROOT: '0'
         run: |
+          set -euxo pipefail
           buildozer -v android debug
           mkdir -p build-output
           find bin -type f -name '*.apk' -print -exec cp {} build-output/ \;
